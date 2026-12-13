@@ -1,0 +1,63 @@
+name: Deploy portfolio to GitHub Pages
+
+on:
+  repository_dispatch:
+    types:
+      - portfolio-main-updated
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out portfolio source
+        uses: actions/checkout@v7
+        with:
+          repository: MpofuO/oliver-mpofu-portfolio
+          ref: ${{ github.event.client_payload.source_sha }}
+          token: ${{ secrets.PORTFOLIO_SOURCE_READ_TOKEN }}
+          path: source
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: source/client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: source/client
+
+      - name: Build static site
+        run: npm run build -- --base-href /
+        working-directory: source/client
+
+      - name: Add SPA fallback page
+        run: cp dist/client/browser/index.html dist/client/browser/404.html
+        working-directory: source/client
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: source/client/dist/client/browser
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
